@@ -271,14 +271,14 @@ def preview_isolation_and_privacy(api: Api) -> None:
         raise Skip("requires FLM_TEST_AUTO_MODEL=on with installed candidates")
     ps_before = ps_models(api)
     health_before = health_model(api)
-    secret_sys = "PRIVATE_SYS_MARKER_91827"
-    secret_usr = "PRIVATE_USER_MARKER_64532"
+    system_marker = "PRIVATE_SYS_MARKER_91827"
+    user_marker = "PRIVATE_USER_MARKER_64532"
     payload = {
         "model": "auto",  # exact "auto" previews semantic routing
         "stream": True,  # preview still returns JSON, never SSE
         "messages": [
-            {"role": "system", "content": secret_sys},
-            {"role": "user", "content": f"What is 2+2? {secret_usr}"},
+            {"role": "system", "content": system_marker},
+            {"role": "user", "content": f"What is 2+2? {user_marker}"},
         ],
     }
     status, hdr, raw = raw_request(api, "POST", ROUTE, json.dumps(payload).encode())
@@ -286,7 +286,7 @@ def preview_isolation_and_privacy(api: Api) -> None:
     expect("application/json" in (hdr.get("Content-Type") or ""), f"/v1/route stream:true returned non-JSON: {hdr.get('Content-Type')}")
     expect(not hdr.get_all("x-flm-route"), "/v1/route should not emit Chat x-flm-route header")
     text = raw.decode("utf-8", "replace")
-    expect(secret_sys not in text and secret_usr not in text, f"prompt text leaked in /v1/route: {text[:400]}")
+    expect(system_marker not in text and user_marker not in text, f"prompt text leaked in /v1/route: {text[:400]}")
     body = json.loads(text)
     expect({"model", "rule", "signals", "decision", "candidates", "device_state"} <= body.keys(), str(body))
     expect(body["signals"].get("stream") is True, str(body["signals"]))

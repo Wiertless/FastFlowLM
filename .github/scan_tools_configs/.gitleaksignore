@@ -11,3 +11,6 @@
 #   3f2a9c1e...:tests/fixtures/creds.py:generic-api-key:12
 #
 # Entries here combine with a .gitleaksignore at the repository root.
+
+# WP-41: synthetic system-prompt marker in the original routing test commit.
+fe2d144f3c95c6ca7488afc3e12a4b4f7273d6a3:src/test/openai_api_test/test_auto_model.py:generic-api-key:250
