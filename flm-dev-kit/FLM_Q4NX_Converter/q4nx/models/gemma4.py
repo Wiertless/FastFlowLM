@@ -64,12 +64,21 @@ class Gemma4(__Q4NX_Converter, model_arch=ModelArch.GEMMA4):
         """
         name = self.forward_name_map[gguf_tensor.name]
         data = gguf_tensor.data
-        if gguf_tensor.tensor_type != GGMLQuantizationType.Q8_0:
-            data = quantize(dequantize(data, gguf_tensor.tensor_type), GGMLQuantizationType.Q8_0)
         vocab = data.shape[0]
-        blocks = np.ascontiguousarray(data).view(np.uint8).reshape(vocab, -1, 34)  # fp16 d + 32 int8
-        d = blocks[:, :, :2].copy().view(np.float16).astype(np.float32).reshape(vocab, -1)
-        q = blocks[:, :, 2:].copy().view(np.int8).reshape(vocab, -1)
+        # Local patch (panda-assistant, 2026-12-02): row chunks, same values. The per-layer table
+        # (262144 x 8960) dequantized at once is 9.4 GB of float32, more than a 14 GB laptop has.
+        q = d = None
+        step = 8192
+        for r0 in range(0, vocab, step):
+            part = data[r0:r0 + step]
+            if gguf_tensor.tensor_type != GGMLQuantizationType.Q8_0:
+                part = quantize(dequantize(part, gguf_tensor.tensor_type), GGMLQuantizationType.Q8_0)
+            blocks = np.ascontiguousarray(part).view(np.uint8).reshape(part.shape[0], -1, 34)  # fp16 d + 32 int8
+            if q is None:
+                q = np.empty((vocab, blocks.shape[1] * 32), dtype=np.int8)
+                d = np.empty((vocab, blocks.shape[1]), dtype=np.float32)
+            d[r0:r0 + part.shape[0]] = blocks[:, :, :2].copy().view(np.float16).astype(np.float32).reshape(part.shape[0], -1)
+            q[r0:r0 + part.shape[0]] = blocks[:, :, 2:].copy().view(np.int8).reshape(part.shape[0], -1)
         self.q4nx_tensors[name] = torch.from_numpy(q).contiguous()
         self.q4nx_tensors[name + ".scale"] = torch.from_numpy((d * np.float32(factor)).astype(np.float32)).contiguous()
 
